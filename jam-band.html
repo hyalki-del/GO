@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Joint Band Jam Shuffler</title>
+  <style>
+    :root {
+      --bg: #111317;
+      --surface: #171a20;
+      --surface-raised: #1e222a;
+      --ink: #f1f3f6;
+      --ink-muted: #9aa2b1;
+      --rule: #2a303c;
+      --radius: 6px;
+      --role-G: #E05A47; /* Guitar */
+      --role-B: #3B82F6; /* Bass */
+      --role-D: #F59E0B; /* Drums */
+      --role-V: #A855F7; /* Vocal */
+      --role-K: #10B981; /* Keys */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--surface);
+    }
+    .brand-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+    .brand-meta { color: var(--ink-muted); font-size: 12px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 16px;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px 20px 32px;
+    }
+    @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .panel + .panel { margin-top: 14px; }
+    .panel-label {
+      margin: 0 0 10px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+    }
+    input, button {
+      height: 32px;
+      border-radius: var(--radius);
+      border: 1px solid var(--rule);
+      background: var(--surface-raised);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      padding: 0 10px;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover { border-color: #556075; }
+    button.primary { background: #263d66; border-color: #3c5f9e; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .stack > * + * { margin-top: 8px; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 22px;
+      min-width: 26px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      border: 1px solid transparent;
+    }
+    button.chip { cursor: pointer; }
+    .chip[data-role="G"] { --c: var(--role-G); }
+    .chip[data-role="B"] { --c: var(--role-B); }
+    .chip[data-role="D"] { --c: var(--role-D); }
+    .chip[data-role="V"] { --c: var(--role-V); }
+    .chip[data-role="K"] { --c: var(--role-K); }
+    .chip.on { background: var(--c); color: #0c0e12; }
+    .chip.off { background: transparent; color: var(--ink-muted); border-color: var(--rule); }
+    .chip.missing { background: transparent; color: var(--role-D); border-style: dashed; border-color: var(--role-D); }
+
+    .card {
+      background: var(--surface-raised);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+    .jam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .seat {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--rule);
+      font-size: 13px;
+    }
+    .seat:last-child { border-bottom: 0; padding-bottom: 0; }
+    .seat-open { color: var(--role-D); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; }
+    .vote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 8px; }
+    .voter {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 7px 8px;
+      background: var(--surface);
+    }
+    .voter-name { font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+    .warn { margin-top: 10px; color: var(--role-D); font-size: 12px; }
+    .mode-pill { font-size: 11px; color: var(--ink-muted); border: 1px solid var(--rule); padding: 2px 7px; border-radius: 999px; }
+
+    @media print {
+      body { background: #fff; color: #111; }
+      .topbar .controls, aside, #songsPanel, .mode-pill { display: none; }
+      .layout { display: block; padding: 0; }
+      .panel, .card { background: #fff; border-color: #ccc; }
+      .chip.on { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 class="brand-title">Joint Band Jam Shuffler</h1>
+      <div class="brand-meta">G Guitar · B Bass · D Drums · V Vocal · K Keys — Zero localhost, Sheets, or GitHub</div>
+    </div>
+    <div class="controls">
+      <span class="mode-pill" id="modePill">LOCAL</span>
+      <label class="brand-meta">Seed <input id="seedInput" type="number" style="width:96px" /></label>
+      <button class="primary" id="shuffleBtn" type="button">Shuffle 3</button>
+      <button id="shareBtn" type="button">Copy Link</button>
+      <button id="printBtn" type="button">Print Sheet</button>
+      <button id="resetBtn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside>
+      <section class="panel">
+        <h2 class="panel-label">Musicians</h2>
+        <form id="memberForm" class="stack" style="margin-bottom:10px;">
+          <div class="row">
+            <input id="memberName" placeholder="Musician name" required style="flex:1;min-width:120px" />
+            <button type="submit">Add</button>
+          </div>
+          <div class="row" id="draftRoles"></div>
+        </form>
+        <div id="membersList" class="stack"></div>
+      </section>
+
+      <section class="panel">
+        <h2 class="panel-label">Add Repertoire Track</h2>
+        <form id="songForm" class="stack">
+          <input id="songTitle" placeholder="Song title" required />
+          <div class="row">
+            <input id="songKey" placeholder="Key" style="width:76px" />
+            <input id="songBpm" type="number" placeholder="BPM" style="width:84px" />
+            <button type="submit">Add</button>
+          </div>
+        </form>
+      </section>
+    </aside>
+
+    <div>
+      <section class="panel">
+        <h2 class="panel-label">3-Song Jam Call Sheet</h2>
+        <div id="jamGrid" class="jam-grid"></div>
+        <div id="jamWarnings" class="warn" role="status"></div>
+      </section>
+
+      <section class="panel" id="songsPanel">
+        <h2 class="panel-label">Repertoire &amp; Participation Votes</h2>
+        <div id="songsList" class="stack"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const ROLES = ['G', 'B', 'D', 'V', 'K'];
+    const ROLE_LABEL = { G: 'Guitar', B: 'Bass', D: 'Drums', V: 'Vocal', K: 'Keys' };
+    const STORAGE_KEY = 'jones_band_jam_v2';
+
+    const DEMO = {
+      v: 1,
+      seed: 4201,
+      members: [
+        { id: 'm1', name: 'Alex', roles: ['G', 'V'] },
+        { id: 'm2', name: 'Sam', roles: ['B', 'V'] },
+        { id: 'm3', name: 'Rina', roles: ['D'] },
+        { id: 'm4', name: 'Devon', roles: ['K', 'G'] },
+        { id: 'm5', name: 'Jules', roles: ['V', 'K'] },
+        { id: 'm6', name: 'Toby', roles: ['G', 'B'] }
+      ],
+      songs: [
+        { id: 's1', title: 'Cissy Strut Jam', key: 'C7', bpm: 92, req: ['G', 'B', 'D', 'K'] },
+        { id: 's2', title: 'Rider on the Storm', key: 'Em', bpm: 105, req: ['G', 'B', 'D', 'V', 'K'] },
+        { id: 's3', title: 'Superstition', key: 'Ebm', bpm: 101, req: ['G', 'B', 'D', 'V', 'K'] },
+        { id: 's4', title: 'Redbone Groove', key: 'Fm', bpm: 80, req: ['G', 'B', 'D', 'V'] }
+      ],
+      votes: {
+        s1: { m1: ['G'], m2: ['B'], m3: ['D'], m4: ['K', 'G'], m6: ['B', 'G'] },
+        s2: { m1: ['G', 'V'], m2: ['B'], m3: ['D'], m4: ['K'], m5: ['V', 'K'] },
+        s3: { m1: ['V'], m2: ['B', 'V'], m3: ['D'], m4: ['G'], m5: ['K', 'V'], m6: ['G', 'B'] },
+        s4: { m1: ['G'], m2: ['B', 'V'], m3: ['D'], m5: ['V'], m6: ['G'] }
+      }
+    };
+
+    let state = structuredClone(DEMO);
+    let draftRoles = new Set(['G']);
+    let syncMode = 'LOCAL';
+
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    };
+
+    const roleChip = (role, active, onClick) => {
+      const tag = onClick ? 'button' : 'span';
+      const b = el(tag, `chip ${active ? 'on' : 'off'}`, role);
+      b.dataset.role = role;
+      b.title = ROLE_LABEL[role];
+      if (onClick) {
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(active));
+        b.addEventListener('click', onClick);
+      }
+      return b;
+    };
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function combinations(arr, k) {
+      if (k === 0) return [[]];
+      if (arr.length < k) return [];
+      const out = [];
+      const rec = (start, acc) => {
+        if (acc.length === k) { out.push([...acc]); return; }
+        for (let i = start; i <= arr.length - (k - acc.length); i++) {
+          acc.push(arr[i]); rec(i + 1, acc); acc.pop();
+        }
+      };
+      rec(0, []);
+      return out;
+    }
+
+    function shuffleJam(data) {
+      const rand = mulberry32(Number(data.seed) || 1);
+      const count = Math.min(3, data.songs.length);
+      const sets = combinations(data.songs, count);
+      let best = null;
+
+      for (const songSet of sets) {
+        const songLoad = new Map();
+        const roleLoad = new Map();
+        const warnings = [];
+        let unfilled = 0;
+
+        const plans = songSet.map(song => {
+          const used = new Set();
+          const songVotes = data.votes[song.id] || {};
+          const order = [...song.req].sort((a, b) => {
+            const ca = data.members.filter(m => (songVotes[m.id] || []).includes(a)).length;
+            const cb = data.members.filter(m => (songVotes[m.id] || []).includes(b)).length;
+            return ca - cb;
+          });
+          const seats = new Map();
+
+          for (const role of order) {
+            const pool = data.members.filter(m =>
+              m.roles.includes(role) &&
+              (songVotes[m.id] || []).includes(role) &&
+              !used.has(m.id) &&
+              ((songLoad.get(m.id) || 0) < Math.max(2, count - 1) || data.members.length <= 4)
+            );
+            if (!pool.length) {
+              seats.set(role, null);
+              unfilled++;
+              warnings.push(`${song.title}: OPEN ${role}`);
+              continue;
+            }
+            pool.sort((a, b) =>
+              ((songLoad.get(a.id) || 0) * 10 + (roleLoad.get(`${a.id}:${role}`) || 0) * 18 + rand()) -
+              ((songLoad.get(b.id) || 0) * 10 + (roleLoad.get(`${b.id}:${role}`) || 0) * 18 + rand())
+            );
+            const pick = pool[0];
+            seats.set(role, pick.id);
+            used.add(pick.id);
+            songLoad.set(pick.id, (songLoad.get(pick.id) || 0) + 1);
+            roleLoad.set(`${pick.id}:${role}`, (roleLoad.get(`${pick.id}:${role}`) || 0) + 1);
+          }
+          return { song, seats: song.req.map(r => ({ role: r, memberId: seats.get(r) || null })) };
+        });
+
+        const score = unfilled * 1000 +
+          [...roleLoad.values()].reduce((s, c) => s + Math.max(0, c - 1) * 25, 0) +
+          [...songLoad.values()].reduce((s, c) => s + c * c * 2, 0);
+        if (!best || score < best.score) best = { plans, warnings, score };
+      }
+      return best || { plans: [], warnings: ['Add songs to generate a 3-song jam.'], score: 0 };
+    }
+
+    async function encodeHash(data) {
+      const bytes = new TextEncoder().encode(JSON.stringify(data));
+      let payload = bytes, prefix = 'j1.';
+      if (typeof CompressionStream !== 'undefined') {
+        const s = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        payload = new Uint8Array(await new Response(s).arrayBuffer());
+        prefix = 'z1.';
+      }
+      let bin = '';
+      for (const b of payload) bin += String.fromCharCode(b);
+      return `#band=${prefix}${btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    }
+
+    async function decodeHash(hash) {
+      const m = hash.match(/band=(z1|j1)\.([A-Za-z0-9\-_]+)/);
+      if (!m) return null;
+      const [, mode, b64] = m;
+      const norm = b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - b64.length % 4) % 4);
+      let bytes = Uint8Array.from(atob(norm), c => c.charCodeAt(0));
+      if (mode === 'z1' && typeof DecompressionStream !== 'undefined') {
+        const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        bytes = new Uint8Array(await new Response(s).arrayBuffer());
+      }
+      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      if (parsed?.v !== 1 || !Array.isArray(parsed.members) || !Array.isArray(parsed.songs)) return null;
+      return parsed;
+    }
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function render() {
+      document.getElementById('seedInput').value = state.seed;
+      document.getElementById('modePill').textContent = syncMode;
+
+      const draftEl = document.getElementById('draftRoles');
+      draftEl.replaceChildren(...ROLES.map(r => roleChip(r, draftRoles.has(r), () => {
+        draftRoles.has(r) ? draftRoles.delete(r) : draftRoles.add(r);
+        render();
+      })));
+
+      const membersEl = document.getElementById('membersList');
+      membersEl.replaceChildren(...state.members.map(m => {
+        const card = el('div', 'card');
+        const head = el('div', 'card-head');
+        head.append(el('strong', '', m.name));
+        card.append(head, el('div', 'row', undefined));
+        const row = card.lastChild;
+        ROLES.forEach(r => row.append(roleChip(r, m.roles.includes(r), () => {
+          m.roles = m.roles.includes(r) ? m.roles.filter(x => x !== r) : [...m.roles, r];
+          syncMode = 'LOCAL'; persist(); render();
+        })));
+        return card;
+      }));
+
+      const jam = shuffleJam(state);
+      const jamGrid = document.getElementById('jamGrid');
+      jamGrid.replaceChildren(...jam.plans.map((plan, i) => {
+        const card = el('div', 'card');
+        const head = el('div', 'card-head');
+        head.append(el('strong', '', `${i + 1}. ${plan.song.title}`));
+        head.append(el('span', 'brand-meta', [plan.song.key, plan.song.bpm ? `${plan.song.bpm}` : ''].filter(Boolean).join(' · ')));
+        card.append(head);
+        plan.seats.forEach(seat => {
+          const row = el('div', 'seat');
+          row.append(roleChip(seat.role, true));
+          const who = state.members.find(m => m.id === seat.memberId);
+          row.append(who ? el('span', '', who.name) : el('span', 'seat-open', 'OPEN'));
+          card.append(row);
+        });
+        return card;
+      }));
+      document.getElementById('jamWarnings').textContent = jam.warnings.join(' · ');
+
+      const songsEl = document.getElementById('songsList');
+      songsEl.replaceChildren(...state.songs.map(song => {
+        const card = el('div', 'card');
+        const head = el('div', 'card-head');
+        head.append(el('strong', '', song.title));
+        const quorum = el('div', 'row');
+        const sv = state.votes[song.id] || {};
+        song.req.forEach(r => {
+          const has = state.members.some(m => m.roles.includes(r) && (sv[m.id] || []).includes(r));
+          const dot = el('span', `chip ${has ? 'on' : 'missing'}`, r);
+          dot.dataset.role = r;
+          dot.title = has ? `${ROLE_LABEL[r]} covered` : `${ROLE_LABEL[r]} needs vote`;
+          quorum.append(dot);
+        });
+        head.append(quorum);
+        card.append(head);
+
+        const grid = el('div', 'vote-grid');
+        state.members.forEach(m => {
+          const box = el('div', 'voter');
+          box.append(el('div', 'voter-name', m.name));
+          const row = el('div', 'row');
+          const cur = new Set(sv[m.id] || []);
+          m.roles.forEach(r => row.append(roleChip(r, cur.has(r), () => {
+            cur.has(r) ? cur.delete(r) : cur.add(r);
+            state.votes[song.id] = { ...(state.votes[song.id] || {}), [m.id]: [...cur] };
+            syncMode = 'LOCAL'; persist(); render();
+          })));
+          box.append(row);
+          grid.append(box);
+        });
+        card.append(grid);
+        return card;
+      }));
+    }
+
+    document.getElementById('memberForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const input = document.getElementById('memberName');
+      const name = input.value.trim();
+      if (!name) return;
+      state.members.push({ id: `m${Date.now()}`, name, roles: draftRoles.size ? [...draftRoles] : ['G'] });
+      input.value = '';
+      syncMode = 'LOCAL'; persist(); render();
+    });
+
+    document.getElementById('songForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const titleEl = document.getElementById('songTitle');
+      const keyEl = document.getElementById('songKey');
+      const bpmEl = document.getElementById('songBpm');
+      const title = titleEl.value.trim();
+      if (!title) return;
+      state.songs.push({
+        id: `s${Date.now()}`,
+        title,
+        key: keyEl.value.trim() || undefined,
+        bpm: Number(bpmEl.value) || undefined,
+        req: ['G', 'B', 'D', 'V']
+      });
+      titleEl.value = ''; keyEl.value = ''; bpmEl.value = '';
+      syncMode = 'LOCAL'; persist(); render();
+    });
+
+    document.getElementById('shuffleBtn').addEventListener('click', () => {
+      state.seed = Number(document.getElementById('seedInput').value) || Math.floor(Math.random() * 99999);
+      persist(); render();
+    });
+
+    document.getElementById('shareBtn').addEventListener('click', async () => {
+      const hash = await encodeHash(state);
+      history.replaceState(null, '', hash);
+      await navigator.clipboard?.writeText(location.href).catch(() => {});
+      syncMode = 'LINKED'; render();
+    });
+
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      state = structuredClone(DEMO);
+      localStorage.removeItem(STORAGE_KEY);
+      history.replaceState(null, '', '#');
+      syncMode = 'LOCAL'; render();
+    });
+
+    (async () => {
+      try {
+        const fromHash = await decodeHash(location.hash);
+        if (fromHash) { state = fromHash; syncMode = 'LINKED'; persist(); }
+        else {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) state = { ...DEMO, ...JSON.parse(saved) };
+        }
+      } catch { state = structuredClone(DEMO); }
+      render();
+    })();
+  </script>
+</body>
+</html>
