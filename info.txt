@@ -1,0 +1,200 @@
+20261230
+
+================================================================================
+BRIEF: GROOVE ON v4 — UPDATED PORTAL SPEC (OTP AUTH + MODULAR STACK)
+================================================================================
+Project:     Groove On (music community web portal)
+Hosting:     GitHub Pages (static UI + GitHub Actions CI/CD)
+Storage:     Google Sheets (restricted tables) + Google Drive (media/assets)
+Write/Auth:  Google Apps Script Web App (email OTP, HMAC tokens, RBAC, LockService)
+Auth Model:  Member login + band_memberships (member | band_admin | community_admin)
+Credential:  No passwords stored in Sheets; 10-min OTP in CacheService (SHA-256)
+Design Ethos: Dieter Rams (10 principles) + versioned, modular extensibility
+Core Scope:  Archive & YouTube gallery, band directory/profiles, general agenda,
+             band availability & rest-period rules, seeded schedule predictor,
+             performance management, polls (Anket), jam repertoire & picker,
+             shared equipment (Paylasimdaki Ekipmanlar), forum, admin panel.
+
+================================================================================
+DETAILED SUMMARY: FEATURES, ARCHITECTURE, AUTH & TECHNICAL STRUCTURE
+================================================================================
+
+1. DESIGN PRINCIPLES (DIETER RAMS -> PORTAL & CODE)
+--------------------------------------------------------------------------------
+- Innovative:           Decouple solver/picker & modules behind versioned contracts.
+- Useful:               Prioritize daily loops (archive, agenda, polls, jam, gear,
+                        forum, portal, admin).
+- Aesthetic:            Tokenized palette, hairline borders, disciplined grid.
+- Understood:           Explicit statuses, plain-text band bio/lineup & posts,
+                        self-describing API envelopes.
+- Unobtrusive:          Poster-first YouTube cards; quiet chrome around media.
+- Honest:               Expose unassigned slots, rest-gap conflicts, unfilled jam
+                        roles, server-enforced RBAC.
+- Long-lasting:         Static UI + Sheets + Drive + Apps Script; migration-safe.
+- Thorough:             UTC day math, LockService, validation, empty/error states.
+- Eco-efficient:        Zero-cost hosting, lazy media, paginated/scoped reads.
+- Minimal (as little):  Module registry; add columns before tabs; no bloat.
+
+2. AUTHENTICATION & SECURITY BOUNDARIES (NO PASSWORDS IN SHEETS)
+--------------------------------------------------------------------------------
+- Sheet access:         Restricted (never open to public edit/read).
+- Apps Script deploy:   Execute as Me; access boundary enforced in doGet/doPost.
+- Login flow:           requestOtp (6-digit code -> SHA-256 in CacheService,
+                        600s TTL, max 5 attempts) -> verifyOtp -> HMAC-SHA256
+                        signed session token (7-day TTL, verified on every write).
+- RBAC enforcement:     Server checks role_global (community_admin) and
+                        band_memberships (band_admin | member per band_id).
+- Read split:           scope=public (bands subset, performances, public calendar)
+                        vs. authenticated member/admin feeds (no emails/votes/
+                        drafts in public exports).
+- Content safety:       Plain-text storage for info_text & forum_posts; safe
+                        media_ref resolver (yt:<id> | drive:<id> | repo:<path>).
+
+3. IDENTITY & PERMISSION MATRIX
+--------------------------------------------------------------------------------
+- member:          Vote active polls; inspect past results; raise hands for jam
+                   songs/roles; view shared gear; read/post in permitted forum
+                   threads.
+- band_admin:      All member rights + scoped band actions (edit band profile,
+                   manage band_availability, submit activity suggestions,
+                   optional moderation on band-scoped threads).
+- community_admin: All rights + create/close polls, manage jam repertoire &
+                   publish picks, run Performans Belirleyici, manage
+                   Performans Yonetimi, audit equipment, pin/lock/hide forum.
+
+4. FEATURE SET
+--------------------------------------------------------------------------------
+[Public]
+- Gecmis Performanslar:   Past gigs archive + lazy-loaded YouTube gallery.
+- Muzik Gruplari:         Band logo gallery -> band pages (logo, Instagram,
+                          YouTube, single plain-text history+lineup, rest gap).
+- Takvim:                 Unified agenda (show, meeting, jam, deadline).
+
+[Member / Band Admin]
+- Anket (Polls):          Vote active polls; inspect closed/past results.
+- Jam Session:            Shared repertoire; raise hand per song/role.
+- Paylasimdaki Ekipmanlar: Shared gear inventory (drums, mics, cables, mic/
+                          instrument stands, condition, custody, location).
+- Forum:                  Structured plain-text discussion board (categories,
+                          threads, replies, scope: community | band, optional
+                          links to perf/song/equipment/poll).
+- Band Portal:            band_admin edits profile, availability dates (with
+                          client-side rest warnings), activity suggestions.
+
+[Community Admin]
+- Performans Belirleyici: Select show dates; seeded shuffle + backtracking
+                          solver respecting rest_days_min; draft -> publish.
+- Performans Yonetimi:    Pipeline statuses, backline/sound roles, riders,
+                          settlement tracking.
+- Polls & Jam Ops:        Create/close polls; run seeded jam band picker &
+                          publish lineups.
+- Governance & Moderation: Approve/reject suggestions; manage bands/gear;
+                          pin/lock/hide forum threads & posts.
+
+5. REPOSITORY & RUNTIME LAYOUT
+--------------------------------------------------------------------------------
+groove-on/
+├── .github/workflows/
+│   └── deploy.yml                # Build + upload-pages-artifact + deploy-pages
+├── public/
+│   └── logos/                    # Optional curated/cached band logos
+├── src/
+│   ├── config/
+│   │   └── modules.ts            # Feature flags & route/nav registry
+│   ├── data/
+│   │   ├── client.ts             # Versioned read/write API client
+│   │   └── normalizers.ts        # Schema-tolerant row parsers
+│   ├── domain/
+│   │   ├── scheduler.ts          # Seeded RNG + backtracking Belirleyici
+│   │   └── jamPicker.ts          # Seeded role-balanced jam lineup selector
+│   ├── media/
+│   │   └── resolver.ts           # yt:<id> | drive:<id> | repo:<path>
+│   ├── routes/
+│   │   ├── ArchivePage.tsx
+│   │   ├── BandsPage.tsx
+│   │   ├── CalendarPage.tsx
+│   │   ├── PollsPage.tsx
+│   │   ├── JamPage.tsx
+│   │   ├── EquipmentPage.tsx
+│   │   ├── ForumPage.tsx
+│   │   ├── MemberPortalPage.tsx
+│   │   └── AdminPage.tsx
+│   └── styles/
+│       └── tokens.css            # Rams-inspired CSS custom properties
+└── apps-script/
+    └── Code.gs                   # OTP auth, HMAC tokens, RBAC, doGet/doPost
+
+6. GOOGLE SHEETS SCHEMA (VERSIONED TABS)
+--------------------------------------------------------------------------------
+members:
+  member_id, email, display_name, role_global, auth_ref, active
+
+band_memberships:
+  member_id, band_id, band_role (member | band_admin), active
+
+bands:
+  band_id, name, slug, logo_ref, instagram_url, youtube_url, info_text,
+  rest_days_min, active
+
+performances:
+  perf_id, date, title, venue, youtube_id, drive_folder_ref, tags
+
+management:
+  perf_id, status, lead_organizer, lineup_json, backline_owner,
+  sound_engineer, payout_tl, settlement_status, rider_ref
+
+band_availability:
+  band_id, date_iso, preference, notes, updated_at
+
+schedule_drafts:
+  draft_id, seed, created_by, slots_json, conflicts_json, status
+
+calendar:
+  event_id, type, title, start_iso, end_iso, location, perf_id, visibility
+
+activity_suggestions:
+  suggestion_id, band_id, type, title, proposed_date_iso, notes,
+  status, admin_note
+
+polls:
+  poll_id, title, scope, band_id, mode (single | multi), status (open | closed),
+  closes_at_iso, created_by
+
+poll_options:
+  poll_id, option_id, label, sort_order
+
+poll_votes:
+  poll_id, option_id, member_id, voted_at_iso
+
+jam_songs:
+  song_id, title, artist, key_sig, bpm, roles_json, session_tag, status
+
+jam_signups:
+  song_id, member_id, role_slot, updated_at_iso
+
+jam_picks:
+  pick_id, song_id, seed, lineup_json, published, created_by, created_at_iso
+
+equipment:
+  item_id, category, name, qty_total, qty_available, condition,
+  custodian_member_id, location, notes, photo_ref, updated_at_iso
+
+forum_threads:
+  thread_id, category, title, author_member_id, scope (community | band),
+  band_id, pinned, locked, ref_type, ref_id, created_at_iso, updated_at_iso,
+  status (open | archived)
+
+forum_posts:
+  post_id, thread_id, parent_post_id, author_member_id, body_text,
+  created_at_iso, edited_at_iso, status (visible | hidden)
+
+7. API ACTIONS & ENV CONTRACT
+--------------------------------------------------------------------------------
+- Envelope:     { version: 3, generatedAt, data } (ignore unknown cols).
+- Auth actions: requestOtp, verifyOtp.
+- Member/Band:  bandAvailabilitySave, pollVote, jamHandRaise, forumCreateThread,
+                forumReply.
+- Admin only:   adminPublishDraft, adminPollCreate, adminJamPickSave,
+                adminEquipmentUpsert, adminForumModerate.
+- Client env:   VITE_GROOVE_API_URL (Apps Script Web App URL).
+- Script prop:  SESSION_SECRET (Apps Script PropertiesService).
