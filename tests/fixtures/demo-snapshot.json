@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "seed": 4201,
+  "members": [
+    { "id": "m1", "name": "Alex", "roles": ["G", "V"] },
+    { "id": "m2", "name": "Sam", "roles": ["B", "V"] },
+    { "id": "m3", "name": "Rina", "roles": ["D"] },
+    { "id": "m4", "name": "Devon", "roles": ["K", "G"] },
+    { "id": "m5", "name": "Jules", "roles": ["V", "K"] },
+    { "id": "m6", "name": "Toby", "roles": ["G", "B"] }
+  ],
+  "songs": [
+    { "id": "s1", "title": "Cissy Strut Jam", "key": "C7", "bpm": 92, "req": ["G", "B", "D", "K"] },
+    { "id": "s2", "title": "Rider on the Storm", "key": "Em", "bpm": 105, "req": ["G", "B", "D", "V", "K"] },
+    { "id": "s3", "title": "Superstition", "key": "Ebm", "bpm": 101, "req": ["G", "B", "D", "V", "K"] },
+    { "id": "s4", "title": "Redbone Groove", "key": "Fm", "bpm": 80, "req": ["G", "B", "D", "V"] }
+  ],
+  "votes": {
+    "s1": {
+      "m1": ["G"],
+      "m2": ["B"],
+      "m3": ["D"],
+      "m4": ["K", "G"],
+      "m6": ["B", "G"]
+    },
+    "s2": {
+      "m1": ["G", "V"],
+      "m2": ["B"],
+      "m3": ["D"],
+      "m4": ["K"],
+      "m5": ["V", "K"]
+    },
+    "s3": {
+      "m1": ["V"],
+      "m2": ["B", "V"],
+      "m3": ["D"],
+      "m4": ["G"],
+      "m5": ["K", "V"],
+      "m6": ["G", "B"]
+    },
+    "s4": {
+      "m1": ["G"],
+      "m2": ["B", "V"],
+      "m3": ["D"],
+      "m5": ["V"],
+      "m6": ["G"]
+    }
+  }
+}
