@@ -3,155 +3,121 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Groove On — Community Rig Index</title>
-  <link rel="stylesheet" href="./styles/theme.css" />
+  <meta name="groove-api-url" content="" />
+  <title>Groove On</title>
+  <link rel="stylesheet" href="styles/theme.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="top-left">
-      <div class="brand"><span class="dot" aria-hidden="true"></span>Groove On</div>
-    </div>
-    <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+    <nav class="nav-controls" aria-label="Page navigation">
+      <button id="backBtn" class="btn" type="button" disabled>Back</button>
+      <button id="homeBtn" class="btn" type="button" aria-current="page">Home</button>
+    </nav>
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+      <span id="dirtyBadge" class="eyebrow" hidden>Unsaved changes</span>
       <button id="themeBtn" class="btn" type="button">Switch to Dark</button>
       <button id="loginBtn" class="btn btn--accent" type="button">Member Login</button>
     </div>
   </header>
 
   <div id="layout" class="layout">
-    <aside id="sideRail" class="side-rail" aria-label="Collapsible left topic panel">
-      <button
-        id="railArrowBtn"
-        class="rail-arrow-btn"
-        type="button"
-        aria-expanded="true"
-        aria-controls="sideRail"
-        aria-label="Collapse topics panel"
-        title="Collapse / expand topics panel"
-      >
-        <span class="rail-arrow-icon" aria-hidden="true">‹</span>
+    <aside id="rail" class="rail" aria-label="Topic navigator">
+      <button id="railArrowBtn" class="rail-arrow" type="button" aria-expanded="true" aria-label="Toggle side rail">
+        <span class="arrow-glyph">‹</span>
       </button>
-
-      <div class="side-rail-inner">
-        <div class="eyebrow" style="padding: 0 0.5rem 0.35rem;">Navigation</div>
-        <a class="rail-link" href="#navigator" aria-current="true"><span>00 · Topic Navigator</span></a>
-        <a class="rail-link" href="#archive"><span>01 · Geçmiş Performanslar</span></a>
-        <a class="rail-link" href="#bands"><span>02 · Müzik Grupları</span></a>
-        <a class="rail-link" href="#agenda"><span>03 · Takvim</span></a>
-        <a class="rail-link" href="#polls"><span>04 · Anket</span></a>
-        <a class="rail-link" href="#jam"><span>05 · Jam Session</span></a>
-        <a class="rail-link" href="#equipment"><span>06 · Paylaşımdaki Ekipmanlar</span></a>
-        <a class="rail-link" href="#forum"><span>07 · Forum</span></a>
-        <a class="rail-link" href="#portal"><span>08 · Band Portal &amp; Admin</span></a>
+      <div class="rail-inner">
+        <div class="eyebrow">Topics</div>
+        <button class="rail-link" type="button" data-open-topic="home">Home</button>
+        <button class="rail-link" type="button" data-open-topic="polls">04 · Anket</button>
+        <button class="rail-link" type="button" data-open-topic="jam">05 · Jam Session</button>
+        <button class="rail-link" type="button" data-open-topic="equipment">06 · Paylaşımdaki Ekipmanlar</button>
+        <button class="rail-link" type="button" data-open-topic="forum">07 · Forum</button>
+        <button class="rail-link" type="button" data-open-topic="portal">Performans Belirleyici</button>
       </div>
     </aside>
 
-    <main class="wrap">
-      <section id="navigator" class="panel" aria-label="Main topics navigator">
-        <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
-          <div>
-            <div class="eyebrow">Landing Index · Boxed Frames</div>
-            <h1>Main Topics</h1>
+    <main class="main">
+      <section id="homeView" class="topic-grid" aria-label="Landing navigator">
+        <button class="topic-card" type="button" data-open-topic="polls">
+          <span class="eyebrow">04 · Anket</span>
+          <strong>Session Format Poll</strong>
+        </button>
+        <button class="topic-card" type="button" data-open-topic="jam">
+          <span class="eyebrow">05 · Jam Session</span>
+          <strong>Songs, Hands &amp; Seeded Picks</strong>
+        </button>
+        <button class="topic-card" type="button" data-open-topic="equipment">
+          <span class="eyebrow">06 · Paylaşımdaki Ekipmanlar</span>
+          <strong>Shared Backline &amp; Gear</strong>
+        </button>
+        <button class="topic-card" type="button" data-open-topic="forum">
+          <span class="eyebrow">07 · Forum</span>
+          <strong>Threads &amp; Notes</strong>
+        </button>
+        <button class="topic-card" type="button" data-open-topic="portal">
+          <span class="eyebrow">Admin</span>
+          <strong>Performans Belirleyici &amp; Drafts</strong>
+        </button>
+
+        <section id="archive" class="panel">
+          <div class="eyebrow">Archive</div>
+          <div id="archiveList" class="grid"></div>
+        </section>
+
+        <section id="bands" class="panel">
+          <div class="eyebrow">Bands</div>
+          <div id="bandsList" class="grid"></div>
+        </section>
+
+        <section id="calendar" class="panel">
+          <div class="eyebrow">Calendar</div>
+          <div id="calendarList" class="agenda"></div>
+        </section>
+      </section>
+
+      <section id="topicView" class="panel" hidden aria-live="polite">
+        <div class="topic-header">
+          <h1 id="topicTitle">Groove On</h1>
+          <div class="draft-bar">
+            <input id="noteInput" class="field" type="text" placeholder="Availability draft note..." />
+            <button id="saveBtn" class="btn btn--accent" type="button">Save Draft</button>
+            <button id="deleteBtn" class="btn btn--danger" type="button">Delete Draft</button>
           </div>
-          <span class="eyebrow">Save &amp; Delete require approval</span>
         </div>
-
-        <div class="topic-frames">
-          <a class="topic-frame" href="#archive"><span class="eyebrow">01 · Gallery</span><strong>Geçmiş Performanslar</strong><span>YouTube reels &amp; archive</span></a>
-          <a class="topic-frame" href="#bands"><span class="eyebrow">02 · Roster</span><strong>Müzik Grupları</strong><span>Logo wall &amp; band pages</span></a>
-          <a class="topic-frame" href="#agenda"><span class="eyebrow">03 · Agenda</span><strong>Takvim</strong><span>Shows, meetings &amp; jams</span></a>
-          <a class="topic-frame" href="#polls"><span class="eyebrow">04 · Voting</span><strong>Anket</strong><span>Active ballots &amp; results</span></a>
-          <a class="topic-frame" href="#jam"><span class="eyebrow">05 · Repertoire</span><strong>Jam Session</strong><span>Hand-raise &amp; band picker</span></a>
-          <a class="topic-frame" href="#equipment"><span class="eyebrow">06 · Inventory</span><strong>Paylaşımdaki Ekipmanlar</strong><span>Drums, mics, cables, stands</span></a>
-          <a class="topic-frame" href="#forum"><span class="eyebrow">07 · Threads</span><strong>Forum</strong><span>Plain-text discussions</span></a>
-          <a class="topic-frame" href="#portal"><span class="eyebrow">08 · Controls</span><strong>Band Portal &amp; Admin</strong><span>Availability &amp; Belirleyici</span></a>
-        </div>
+        <div id="topicBody"></div>
       </section>
 
-      <section id="archive">
-        <div class="eyebrow" style="margin-bottom:0.35rem;">01 · Geçmiş Performanslar</div>
-        <div class="grid-3">
-          <article class="card"><div class="thumb">YT_POSTER · 16:9</div><div class="card-body"><div class="eyebrow">2026-11-18 · Kadıköy</div><strong>Autumn Session Vol. 4</strong></div></article>
-          <article class="card"><div class="thumb">YT_POSTER · 16:9</div><div class="card-body"><div class="eyebrow">2026-10-04 · Bursa</div><strong>Late Loft Live Tape</strong></div></article>
-          <article class="card"><div class="thumb">YT_POSTER · 16:9</div><div class="card-body"><div class="eyebrow">2026-08-29 · Open Air</div><strong>Sunset Groove Jam</strong></div></article>
-        </div>
-      </section>
-
-      <section id="bands" class="panel">
-        <div class="eyebrow">02 · Müzik Grupları</div>
-        <p style="margin:0.35rem 0 0.85rem; color:var(--muted);">Square logo gallery linked to <code>/bands/:slug</code> profiles.</p>
-        <div class="grid-bands">
-          <div class="card card-body"><div class="logo-box">KT</div><strong>Kıyı Trio</strong><div class="eyebrow">Rest 14d</div></div>
-          <div class="card card-body"><div class="logo-box">MB</div><strong>Modül 8</strong><div class="eyebrow">Rest 7d</div></div>
-          <div class="card card-body"><div class="logo-box">DF</div><strong>Dub Factory</strong><div class="eyebrow">Rest 21d</div></div>
-          <div class="card card-body"><div class="logo-box">SR</div><strong>Sinyal Room</strong><div class="eyebrow">Rest 14d</div></div>
-        </div>
-      </section>
-
-      <section id="agenda">
-        <div class="eyebrow" style="margin-bottom:0.35rem;">03 · Takvim</div>
-        <div class="agenda">
-          <div class="row"><span class="eyebrow">2027-01-09</span><span class="tag-show">SHOW</span><span>Belirleyici Draft Slot #1</span><span class="eyebrow">public</span></div>
-          <div class="row"><span class="eyebrow">2027-01-14</span><span class="eyebrow">MEETING</span><span>Backline &amp; Rider Sync</span><span class="eyebrow">members</span></div>
-          <div class="row"><span class="eyebrow">2027-01-23</span><span class="eyebrow">JAM</span><span>Repertoire Hand-Raise Lock</span><span class="eyebrow">members</span></div>
-        </div>
-      </section>
-
-      <section id="polls" class="panel">
-        <div class="eyebrow">04 · Anket</div>
-        <p style="margin:0.35rem 0 0; color:var(--muted);">Open polls, single/multi voting, and closed result snapshots.</p>
-      </section>
-
-      <section id="jam" class="panel">
-        <div class="eyebrow">05 · Jam Session</div>
-        <p style="margin:0.35rem 0 0; color:var(--muted);">Shared repertoire with role-based hand-raising and seeded random band selection.</p>
-      </section>
-
-      <section id="equipment" class="panel">
-        <div class="eyebrow">06 · Paylaşımdaki Ekipmanlar</div>
-        <p style="margin:0.35rem 0 0; color:var(--muted);">Drums, microphones, cables, mic/instrument stands, condition, and custody.</p>
-      </section>
-
-      <section id="forum" class="panel">
-        <div class="eyebrow">07 · Forum</div>
-        <p style="margin:0.35rem 0 0; color:var(--muted);">Plain-text categories, threads, and replies linked to gigs, songs, gear, or polls.</p>
-      </section>
-
-      <section id="portal" class="panel">
-        <div class="eyebrow">08 · Band Portal &amp; Admin (Approval-Gated Mutations)</div>
-        <div class="draft-bar">
-          <input id="noteInput" class="field" type="text" placeholder="Draft availability or note (e.g., 2027-02-12 preferred)..." />
-          <button id="saveBtn" class="btn btn--accent" type="button">Save Draft</button>
-          <button id="deleteBtn" class="btn btn--danger" type="button">Delete Draft</button>
-        </div>
-      </section>
+      <!-- Hidden host containers so initSections can mount and expose topic renderers -->
+      <div hidden aria-hidden="true">
+        <div id="polls"></div>
+        <div id="jam"></div>
+        <div id="equipment"></div>
+        <div id="forum"></div>
+        <div id="portal"></div>
+      </div>
     </main>
   </div>
 
-  <dialog id="otpDialog">
-    <div class="eyebrow">OTP Login (No Passwords in Sheets)</div>
-    <h2 style="margin:0.3rem 0 0.25rem;">Member Sign-In</h2>
-    <p style="margin:0 0 0.6rem; color:var(--muted); font-size:0.86rem;">
-      Enter your registered member email to request a 10-minute Apps Script code.
-    </p>
-    <input id="otpEmail" type="email" placeholder="member@grooveon.org" />
-    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-      <button id="closeOtpDialog" class="btn" type="button">Cancel</button>
-      <button id="sendOtpBtn" class="btn btn--accent" type="button">Send Code</button>
+  <dialog id="approvalDialog" class="dialog">
+    <h2 id="approvalTitle">Confirm Action</h2>
+    <p id="approvalDesc"></p>
+    <div class="draft-bar">
+      <button id="cancelApproval" class="btn" type="button">Cancel</button>
+      <button id="confirmApproval" class="btn btn--accent" type="button">Confirm</button>
     </div>
   </dialog>
 
-  <dialog id="approvalDialog">
-    <div class="eyebrow">Approval Required</div>
-    <h2 id="approvalTitle" style="margin:0.3rem 0 0.35rem; font-size:1.1rem;">Confirm action</h2>
-    <p id="approvalDesc" style="margin:0 0 1rem; color:var(--muted); font-size:0.88rem;"></p>
-    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-      <button id="cancelApproval" class="btn" type="button">Cancel</button>
-      <button id="confirmApproval" class="btn btn--accent" type="button">Approve &amp; Execute</button>
+  <dialog id="otpDialog" class="dialog">
+    <h2>Member Sign In</h2>
+    <input id="otpEmail" class="field" type="email" placeholder="you@grooveon.org" />
+    <div class="draft-bar">
+      <button id="closeOtpDialog" class="btn" type="button">Close</button>
+      <button id="sendOtpBtn" class="btn btn--accent" type="button">Send Code</button>
     </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
