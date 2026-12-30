@@ -1,0 +1,276 @@
+const API_VERSION = 3;
+const OTP_TTL_SECONDS = 600;
+const SESSION_TTL_SECONDS = 60 * 60 * 24;
+
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  const action = String(params.action || "").trim();
+
+  try {
+    if (action === "public_feed") {
+      return jsonResponse({
+        ok: true,
+        version: API_VERSION,
+        feed: readPublicFeed(),
+      });
+    }
+
+    if (action === "member_feed") {
+      const session = verifySessionToken(params.sessionToken || "");
+      if (!session) {
+        return jsonResponse({ ok: false, version: API_VERSION, code: "SESSION_EXPIRED", error: "Sign in required." });
+      }
+      const scope = String(params.scope || "all");
+      return jsonResponse({
+        ok: true,
+        version: API_VERSION,
+        user: { email: session.email, globalRole: session.globalRole, bands: session.bands },
+        feed: readMemberFeed(scope, session),
+      });
+    }
+
+    return jsonResponse({ ok: false, version: API_VERSION, error: "Unknown GET action." });
+  } catch (err) {
+    return jsonResponse({ ok: false, version: API_VERSION, error: err.message || "GET error." });
+  }
+}
+
+function doPost(e) {
+  let envelope = {};
+  try {
+    envelope = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+  } catch {
+    return jsonResponse({ ok: false, version: API_VERSION, error: "Invalid JSON body." });
+  }
+
+  const action = String(envelope.action || "").trim();
+  const payload = envelope.payload || {};
+
+  try {
+    if (action === "auth_request_otp") {
+      return handleRequestOtp(payload.email);
+    }
+    if (action === "auth_verify_otp") {
+      return handleVerifyOtp(payload.email, payload.code);
+    }
+
+    const session = verifySessionToken(envelope.sessionToken || "");
+    if (!session) {
+      return jsonResponse({ ok: false, version: API_VERSION, code: "SESSION_EXPIRED", error: "Session expired." });
+    }
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      if (action === "save_availability") {
+        assertBandAccess(session, payload.bandSlug);
+        return jsonResponse(writeAvailabilityDraft(session, payload));
+      }
+      if (action === "delete_availability") {
+        assertBandAccess(session, payload.bandSlug);
+        return jsonResponse(removeAvailabilityDraft(session, payload));
+      }
+      return jsonResponse({ ok: false, version: API_VERSION, error: "Unknown POST action." });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return jsonResponse({ ok: false, version: API_VERSION, error: err.message || "POST error." });
+  }
+}
+
+function handleRequestOtp(rawEmail) {
+  const email = String(rawEmail || "").trim().toLowerCase();
+  const member = findMemberByEmail(email);
+  if (!member || member.status !== "active") {
+    // Generic response to avoid leaking membership status
+    return jsonResponse({ ok: true, version: API_VERSION, message: "If registered, a code was sent." });
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const codeHash = sha256Hex(email + ":" + code);
+  CacheService.getScriptCache().put("otp:" + email, codeHash, OTP_TTL_SECONDS);
+
+  MailApp.sendEmail({
+    to: email,
+    subject: "Groove On — 10-Minute Login Code",
+    body: "Your Groove On sign-in code is: " + code + "\nExpires in 10 minutes.",
+  });
+
+  return jsonResponse({ ok: true, version: API_VERSION, ttlSeconds: OTP_TTL_SECONDS });
+}
+
+function handleVerifyOtp(rawEmail, rawCode) {
+  const email = String(rawEmail || "").trim().toLowerCase();
+  const code = String(rawCode || "").trim();
+  const cache = CacheService.getScriptCache();
+  const storedHash = cache.get("otp:" + email);
+
+  if (!storedHash || sha256Hex(email + ":" + code) !== storedHash) {
+    return jsonResponse({ ok: false, version: API_VERSION, error: "Invalid or expired OTP." });
+  }
+
+  cache.remove("otp:" + email);
+  const member = findMemberByEmail(email);
+  const bands = getMemberBands(email);
+  const token = issueSessionToken({
+    email,
+    globalRole: member.global_role || "member",
+    bands,
+  });
+
+  return jsonResponse({
+    ok: true,
+    version: API_VERSION,
+    sessionToken: token,
+    user: { email, globalRole: member.global_role || "member", bands },
+  });
+}
+
+function issueSessionToken(claims) {
+  const secret = getSigningSecret();
+  const payload = {
+    email: claims.email,
+    globalRole: claims.globalRole,
+    bands: claims.bands,
+    exp: Date.now() + SESSION_TTL_SECONDS * 1000,
+  };
+  const encoded = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
+  const sig = Utilities.base64EncodeWebSafe(
+    Utilities.computeHmacSha256Signature(encoded, secret)
+  );
+  return encoded + "." + sig;
+}
+
+function verifySessionToken(token) {
+  if (!token || token.indexOf(".") === -1) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = Utilities.base64EncodeWebSafe(
+    Utilities.computeHmacSha256Signature(encoded, getSigningSecret())
+  );
+  if (sig !== expectedSig) return null;
+
+  const claims = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(encoded)).getDataAsString());
+  if (!claims.exp || Date.now() > claims.exp) return null;
+  return claims;
+}
+
+function assertBandAccess(session, bandSlug) {
+  if (session.globalRole === "community_admin") return;
+  const match = (session.bands || []).find(
+    (b) => b.slug === bandSlug && (b.role === "member" || b.role === "band_admin")
+  );
+  if (!match) throw new Error("Forbidden for band: " + bandSlug);
+}
+
+function getSigningSecret() {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty("GROOVE_HMAC_SECRET");
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty("GROOVE_HMAC_SECRET", secret);
+  }
+  return secret;
+}
+
+function sha256Hex(input) {
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input);
+  return digest.map((b) => ("0" + (b & 0xff).toString(16)).slice(-2)).join("");
+}
+
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Replace these sheet-backed helpers with your SpreadsheetApp tab readers/writers
+function getSheet(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(name);
+}
+
+function findMemberByEmail(email) {
+  const sheet = getSheet("members");
+  if (!sheet) return null;
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows.shift() || [];
+  const emailIdx = headers.indexOf("email");
+  const statusIdx = headers.indexOf("status");
+  const roleIdx = headers.indexOf("global_role");
+  for (const r of rows) {
+    if (String(r[emailIdx] || "").trim().toLowerCase() === email) {
+      return { email, status: r[statusIdx], global_role: r[roleIdx] };
+    }
+  }
+  return null;
+}
+
+function getMemberBands(email) {
+  const sheet = getSheet("band_members");
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows.shift() || [];
+  const emailIdx = headers.indexOf("email");
+  const slugIdx = headers.indexOf("band_slug");
+  const roleIdx = headers.indexOf("role");
+  return rows
+    .filter((r) => String(r[emailIdx] || "").trim().toLowerCase() === email)
+    .map((r) => ({ slug: r[slugIdx], role: r[roleIdx] }));
+}
+
+function readPublicFeed() {
+  return {
+    performances: readRows("performances"),
+    bands: readRows("bands"),
+    calendar: readRows("calendar").filter((row) => row.visibility !== "members"),
+  };
+}
+
+function readMemberFeed(scope, session) {
+  return {
+    polls: readRows("polls"),
+    jamSongs: readRows("jam_songs"),
+    equipment: readRows("equipment"),
+    forumThreads: readRows("forum_threads"),
+    availability: readRows("band_availability").filter(
+      (r) => session.globalRole === "community_admin" || session.bands.some((b) => b.slug === r.band_slug)
+    ),
+    scope,
+  };
+}
+
+function readRows(tabName) {
+  const sheet = getSheet(tabName);
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const headers = values[0];
+  return values.slice(1).map((row) => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      obj[h] = row[i];
+    });
+    return obj;
+  });
+}
+
+function writeAvailabilityDraft(session, payload) {
+  const sheet = getSheet("band_availability");
+  const id = payload.draftId || "draft-" + Utilities.getUuid().slice(0, 8);
+  sheet.appendRow([id, payload.bandSlug, session.email, payload.note || "", JSON.stringify(payload.dates || []), new Date().toISOString()]);
+  return { ok: true, version: API_VERSION, draftId: id };
+}
+
+function removeAvailabilityDraft(session, payload) {
+  const sheet = getSheet("band_availability");
+  const values = sheet.getDataRange().getValues();
+  for (let i = values.length - 1; i >= 1; i -= 1) {
+    if (String(values[i][0]) === String(payload.draftId)) {
+      sheet.deleteRow(i + 1);
+      return { ok: true, version: API_VERSION, deletedId: payload.draftId };
+    }
+  }
+  return { ok: false, version: API_VERSION, error: "Draft not found." };
+}
