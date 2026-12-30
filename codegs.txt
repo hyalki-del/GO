@@ -217,6 +217,62 @@ function getSheet(name) {
   return ss.getSheetByName(name);
 }
 
+function ensureGrooveSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const schemas = {
+    members: ["email", "name", "global_role", "status"],
+    band_members: ["email", "band_slug", "role"],
+    bands: ["slug", "name", "rest_days", "active", "logo_url"],
+    performances: [
+      "id",
+      "date",
+      "band_slug",
+      "title",
+      "venue",
+      "media_url",
+      "cover_url",
+      "status",
+      "created_at",
+    ],
+    calendar: ["id", "date", "type", "title", "visibility"],
+    band_availability: ["id", "band_slug", "author_email", "note", "dates_json", "updated_at"],
+    polls: ["id", "question", "status"],
+    jam_songs: ["id", "title", "key", "roles_json"],
+    jam_hands: ["id", "song_id", "member_email", "display_name", "role"],
+    equipment: ["id", "category", "name", "condition", "custodian", "status"],
+    forum_threads: ["id", "tag", "title", "replies", "updated_at"],
+  };
+
+  Object.keys(schemas).forEach((name) => {
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+      sheet.appendRow(schemas[name]);
+      return;
+    }
+
+    const lastCol = Math.max(sheet.getLastColumn(), 1);
+    const existing = sheet
+      .getRange(1, 1, 1, lastCol)
+      .getValues()[0]
+      .map((h) => String(h || "").trim());
+    const expected = schemas[name];
+    const hasHeaders = existing.some(Boolean);
+
+    if (!hasHeaders) {
+      sheet.getRange(1, 1, 1, expected.length).setValues([expected]);
+      return;
+    }
+
+    expected.forEach((colName) => {
+      if (existing.indexOf(colName) === -1) {
+        existing.push(colName);
+        sheet.getRange(1, existing.length).setValue(colName);
+      }
+    });
+  });
+}
+
 function findMemberByEmail(email) {
   const sheet = getSheet("members");
   if (!sheet) return null;
@@ -248,11 +304,36 @@ function getMemberBands(email) {
 }
 
 function readPublicFeed() {
-  return {
-    performances: readRows("performances"),
-    bands: readRows("bands"),
-    calendar: readRows("calendar").filter((row) => row.visibility !== "members"),
-  };
+  const performances = readRows("performances").map((p) => ({
+    id: p.id,
+    date: p.date,
+    band_slug: p.band_slug,
+    title: p.title,
+    venue: p.venue,
+    media_url: p.media_url,
+    cover_url: p.cover_url,
+    status: p.status,
+  }));
+
+  const bands = readRows("bands").map((b) => ({
+    slug: b.slug,
+    name: b.name,
+    rest_days: b.rest_days,
+    active: b.active,
+    logo_url: b.logo_url,
+  }));
+
+  const calendar = readRows("calendar")
+    .filter((row) => String(row.visibility || "public").toLowerCase() !== "members")
+    .map((row) => ({
+      id: row.id,
+      date: row.date,
+      type: row.type,
+      title: row.title,
+      visibility: row.visibility || "public",
+    }));
+
+  return { performances, bands, calendar };
 }
 
 function readMemberFeed(scope, session) {
@@ -397,6 +478,10 @@ function runPerformansBelirleyici(payload) {
         draftId + "-" + a.slotId,
         a.date,
         a.assignedBand.slug,
+        a.assignedBand.name + " Draft",
+        "Groove On Stage",
+        "",
+        "",
         "draft",
         new Date().toISOString(),
       ]);
