@@ -23,7 +23,7 @@ function writeSessionToken(token) {
 }
 
 export function createGrooveApi({ baseUrl = "" } = {}) {
-  const endpoint = baseUrl.trim();
+  const endpoint = String(baseUrl || "").trim();
   let sessionToken = readSessionToken();
 
   function isConfigured() {
@@ -48,13 +48,14 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
       return {
         ok: false,
         offlineMock: true,
-        error: "API endpoint not configured yet (set GrooveApi baseUrl).",
+        error: "API endpoint not configured yet (set groove-api-url).",
       };
     }
 
     if (requiresAuth && !sessionToken) {
       return {
         ok: false,
+        code: "AUTH_REQUIRED",
         error: "Member OTP session required.",
       };
     }
@@ -64,6 +65,9 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
     url.searchParams.set("action", action);
 
     if (method === "GET") {
+      if (sessionToken) {
+        url.searchParams.set("sessionToken", sessionToken);
+      }
       Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined && value !== null && value !== "") {
           url.searchParams.set(key, String(value));
@@ -71,13 +75,9 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
       });
     }
 
-    const options = {
-      method,
-      headers: {},
-    };
+    const options = { method, headers: {} };
 
     if (method === "POST") {
-      // Text/plain avoids unnecessary CORS preflight on Apps Script web apps
       options.headers["Content-Type"] = "text/plain;charset=utf-8";
       options.body = JSON.stringify({
         version: API_VERSION,
@@ -110,12 +110,12 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
     setSession,
     clearSession,
 
-    // Public reads (archive reels, band roster, public calendar)
+    // Public reads
     getPublicFeed() {
       return request({ method: "GET", action: "public_feed" });
     },
 
-    // Member reads (polls, jam songs, equipment, forum, band availability)
+    // Member reads
     getMemberFeed(scope = "all") {
       return request({
         method: "GET",
@@ -125,7 +125,7 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
       });
     },
 
-    // OTP auth (10-min TTL hashed in CacheService on server)
+    // OTP auth
     requestOtp(email) {
       return request({
         method: "POST",
@@ -150,12 +150,12 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
       });
     },
 
-    // Mutations — call ONLY after UI approval gate resolves
-    saveAvailabilityDraft({ bandSlug, note, dates = [] }) {
+    // Band availability drafts (call only after UI approval gate)
+    saveAvailabilityDraft({ bandSlug, draftId = null, note, dates = [] }) {
       return request({
         method: "POST",
         action: "save_availability",
-        body: { bandSlug, note, dates },
+        body: { bandSlug, draftId, note, dates },
         requiresAuth: true,
       });
     },
@@ -165,6 +165,25 @@ export function createGrooveApi({ baseUrl = "" } = {}) {
         method: "POST",
         action: "delete_availability",
         body: { bandSlug, draftId },
+        requiresAuth: true,
+      });
+    },
+
+    // Scheduling & Jam picks
+    runBelirleyici({ slots, restDays = 14, commitDraft = false }) {
+      return request({
+        method: "POST",
+        action: "run_belirleyici",
+        body: { slots, restDays, commitDraft },
+        requiresAuth: true,
+      });
+    },
+
+    pickJamLineup({ seed, songId, rolesNeeded }) {
+      return request({
+        method: "POST",
+        action: "pick_jam_lineup",
+        body: { seed, songId, rolesNeeded },
         requiresAuth: true,
       });
     },
