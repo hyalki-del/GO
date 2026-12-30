@@ -1,0 +1,272 @@
+:root {
+  --bg: #111317;
+  --surface: #171a20;
+  --surface-raised: #1e222a;
+  --ink: #f1f3f6;
+  --ink-muted: #9aa2b1;
+  --rule: #2a303c;
+  --radius: 6px;
+
+  --role-G: #E05A47; /* Guitar */
+  --role-B: #3B82F6; /* Bass */
+  --role-D: #F59E0B; /* Drums */
+  --role-V: #A855F7; /* Vocal */
+  --role-K: #10B981; /* Keys */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.brand-meta {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+}
+
+@media (max-width: 920px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+
+.panel + .panel {
+  margin-top: 14px;
+}
+
+.panel-label {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+input,
+button {
+  height: 32px;
+  border-radius: var(--radius);
+  border: 1px solid var(--rule);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+button {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+button:hover {
+  border-color: #556075;
+}
+
+button.primary {
+  background: #263d66;
+  border-color: #3c5f9e;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.stack > * + * {
+  margin-top: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  min-width: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid transparent;
+}
+
+button.chip {
+  cursor: pointer;
+}
+
+.chip[data-role="G"] { --c: var(--role-G); }
+.chip[data-role="B"] { --c: var(--role-B); }
+.chip[data-role="D"] { --c: var(--role-D); }
+.chip[data-role="V"] { --c: var(--role-V); }
+.chip[data-role="K"] { --c: var(--role-K); }
+
+.chip.on {
+  background: var(--c);
+  color: #0c0e12;
+}
+
+.chip.off {
+  background: transparent;
+  color: var(--ink-muted);
+  border-color: var(--rule);
+}
+
+.chip.missing {
+  background: transparent;
+  color: var(--role-D);
+  border-style: dashed;
+  border-color: var(--role-D);
+}
+
+.card {
+  background: var(--surface-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.jam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.seat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.seat:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.seat-open {
+  color: var(--role-D);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.vote-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 8px;
+}
+
+.voter {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 7px 8px;
+  background: var(--surface);
+}
+
+.voter-name {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+
+.warn {
+  margin-top: 10px;
+  color: var(--role-D);
+  font-size: 12px;
+}
+
+.mode-pill {
+  font-size: 11px;
+  color: var(--ink-muted);
+  border: 1px solid var(--rule);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+@media print {
+  body {
+    background: #fff;
+    color: #111;
+  }
+  .topbar .controls,
+  aside,
+  #songsPanel,
+  .mode-pill {
+    display: none;
+  }
+  .layout {
+    display: block;
+    padding: 0;
+  }
+  .panel,
+  .card {
+    background: #fff;
+    border-color: #ccc;
+  }
+  .chip.on {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
