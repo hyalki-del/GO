@@ -2,18 +2,22 @@ import { createApprovalGate } from "./approval.js";
 import { initSideRail } from "./rail.js";
 import { createGrooveApi } from "./api.js";
 import { initSections } from "./sections.js";
+import { createTopicRouter } from "./router.js";
 
 const STORAGE_THEME_KEY = "go_theme";
 const html = document.documentElement;
 const themeBtn = document.getElementById("themeBtn");
 const loginBtn = document.getElementById("loginBtn");
 const toast = document.getElementById("toast");
+const dirtyBadge = document.getElementById("dirtyBadge");
 
 const apiMeta = document.querySelector('meta[name="groove-api-url"]');
 const api = createGrooveApi({ baseUrl: apiMeta?.content || "" });
 
 let activeUser = null;
 let lastDraftId = null;
+let lastSavedNote = "";
+let dirtyCount = 0;
 
 function readTheme() {
   try {
@@ -57,6 +61,16 @@ function syncAuthButton() {
   }
 }
 
+function markDirty(flag = true) {
+  dirtyCount = flag ? dirtyCount + 1 : 0;
+  if (dirtyBadge) dirtyBadge.hidden = dirtyCount === 0;
+}
+
+function markClean() {
+  dirtyCount = 0;
+  if (dirtyBadge) dirtyBadge.hidden = true;
+}
+
 function normalizeDriveUrl(url) {
   const raw = String(url || "").trim();
   if (!raw) return "";
@@ -76,14 +90,10 @@ function escapeText(value) {
 }
 
 function renderPublicPerformances(items = []) {
-  const container = document.getElementById("archiveList") || document.getElementById("archive");
-  if (!container || !Array.isArray(items) || !items.length) return;
-
+  const target = document.getElementById("archiveList");
+  if (!target || !Array.isArray(items) || !items.length) return;
   const published = items.filter((p) => String(p.status || "published").toLowerCase() !== "draft");
   if (!published.length) return;
-
-  const target =
-    container.id === "archiveList" ? container : container.querySelector(".grid") || container;
 
   target.innerHTML = published
     .map((perf) => {
@@ -104,12 +114,9 @@ function renderPublicPerformances(items = []) {
 }
 
 function renderPublicBands(bands = []) {
-  const container = document.getElementById("bandsList") || document.getElementById("bands");
-  if (!container || !Array.isArray(bands) || !bands.length) return;
-
+  const target = document.getElementById("bandsList");
+  if (!target || !Array.isArray(bands) || !bands.length) return;
   const activeBands = bands.filter((b) => String(b.active ?? "true").toLowerCase() !== "false");
-  const target =
-    container.id === "bandsList" ? container : container.querySelector(".grid") || container;
 
   target.innerHTML = activeBands
     .map((band) => {
@@ -131,11 +138,8 @@ function renderPublicBands(bands = []) {
 }
 
 function renderPublicCalendar(rows = []) {
-  const container = document.getElementById("calendarList") || document.getElementById("calendar");
-  if (!container || !Array.isArray(rows) || !rows.length) return;
-
-  const target =
-    container.id === "calendarList" ? container : container.querySelector(".agenda") || container;
+  const target = document.getElementById("calendarList");
+  if (!target || !Array.isArray(rows) || !rows.length) return;
 
   target.innerHTML = rows
     .filter((r) => String(r.visibility || "public").toLowerCase() !== "members")
@@ -159,7 +163,7 @@ themeBtn?.addEventListener("click", () => {
   writeTheme(next);
 });
 
-// Approval gate for save / delete actions
+// Approval gate for save / delete / leave confirmations
 const approval = createApprovalGate({
   dialog: document.getElementById("approvalDialog"),
   titleEl: document.getElementById("approvalTitle"),
@@ -175,6 +179,91 @@ const sections = initSections({
   onNotify: notify,
   api,
   getUser: () => activeUser,
+});
+
+const noteInput = document.getElementById("noteInput");
+noteInput?.addEventListener("input", () => {
+  if (noteInput.value.trim() !== lastSavedNote) {
+    markDirty(true);
+  }
+});
+
+function hasUnsavedChanges() {
+  const draftChanged = Boolean(noteInput && noteInput.value.trim() !== lastSavedNote);
+  return dirtyCount > 0 || draftChanged;
+}
+
+function confirmLeavePage({ from, to }) {
+  return new Promise((resolve) => {
+    approval.requestApproval({
+      kind: "delete",
+      summary: `Unsaved changes on "${from}". Leave without saving to open "${to}"?`,
+      onApproved: () => {
+        if (noteInput) noteInput.value = lastSavedNote;
+        markClean();
+        resolve(true);
+      },
+      onCancel: () => resolve(false),
+    });
+  });
+}
+
+function mountTopicIntoContainer(id, hostEl, container) {
+  if (!hostEl) return;
+  container.replaceChildren(hostEl);
+  hostEl.hidden = false;
+}
+
+const topicDefs = [
+  {
+    id: "polls",
+    title: "04 · Anket",
+    render: (container) => mountTopicIntoContainer("polls", document.getElementById("polls"), container),
+  },
+  {
+    id: "jam",
+    title: "05 · Jam Session",
+    render: (container) => mountTopicIntoContainer("jam", document.getElementById("jam"), container),
+  },
+  {
+    id: "equipment",
+    title: "06 · Paylaşımdaki Ekipmanlar",
+    render: (container) => mountTopicIntoContainer("equipment", document.getElementById("equipment"), container),
+  },
+  {
+    id: "forum",
+    title: "07 · Forum",
+    render: (container) => mountTopicIntoContainer("forum", document.getElementById("forum"), container),
+  },
+  {
+    id: "portal",
+    title: "Performans Belirleyici",
+    render: (container) => mountTopicIntoContainer("portal", document.getElementById("portal"), container),
+  },
+];
+
+const router = createTopicRouter({
+  topics: topicDefs,
+  homeEl: document.getElementById("homeView"),
+  topicViewEl: document.getElementById("topicView"),
+  topicTitleEl: document.getElementById("topicTitle"),
+  topicBodyEl: document.getElementById("topicBody"),
+  backBtn: document.getElementById("backBtn"),
+  homeBtn: document.getElementById("homeBtn"),
+  isDirty: hasUnsavedChanges,
+  confirmLeave: confirmLeavePage,
+  onRouteChange: (activeTopic) => {
+    document.querySelectorAll(".rail-link").forEach((btn) => {
+      btn.setAttribute("aria-current", btn.dataset.openTopic === activeTopic ? "page" : "false");
+    });
+  },
+});
+
+document.querySelectorAll("[data-open-topic]").forEach((el) => {
+  el.addEventListener("click", (event) => {
+    event.preventDefault();
+    void router.navigate(el.dataset.openTopic);
+  });
 });
 
 // OTP dialog (step 1: request code, step 2: verify code)
@@ -301,7 +390,6 @@ async function hydrateMemberData() {
 }
 
 // Draft save / delete wired through approval gate + API
-const noteInput = document.getElementById("noteInput");
 const targetBandSlug = () => activeUser?.bands?.[0]?.slug || "kiyi-trio";
 
 document.getElementById("saveBtn")?.addEventListener("click", () => {
@@ -311,6 +399,8 @@ document.getElementById("saveBtn")?.addEventListener("click", () => {
     summary: `Save availability draft for ${targetBandSlug()}: "${val}"`,
     onApproved: async () => {
       if (!api.isConfigured() || !api.hasSession()) {
+        lastSavedNote = val === "(empty draft)" ? "" : val;
+        markClean();
         notify(`Saved locally (sign in + set API URL to sync): "${val}"`);
         return;
       }
@@ -324,6 +414,8 @@ document.getElementById("saveBtn")?.addEventListener("click", () => {
         return;
       }
       lastDraftId = res.draftId || lastDraftId;
+      lastSavedNote = val === "(empty draft)" ? "" : val;
+      markClean();
       notify(`Saved draft (${lastDraftId || "ok"}).`);
     },
   });
@@ -337,6 +429,8 @@ document.getElementById("deleteBtn")?.addEventListener("click", () => {
     onApproved: async () => {
       if (!api.isConfigured() || !api.hasSession()) {
         if (noteInput) noteInput.value = "";
+        lastSavedNote = "";
+        markClean();
         notify(`Deleted locally: "${val}"`);
         return;
       }
@@ -349,7 +443,9 @@ document.getElementById("deleteBtn")?.addEventListener("click", () => {
         return;
       }
       lastDraftId = null;
+      lastSavedNote = "";
       if (noteInput) noteInput.value = "";
+      markClean();
       notify("Deleted draft from Sheets.");
     },
   });
