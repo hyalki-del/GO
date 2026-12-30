@@ -45,7 +45,7 @@ function seededPick(items, seedText) {
   return items[Math.abs(hash) % items.length];
 }
 
-export function initSections({ approval, onNotify, initialData = DEFAULT_DATA }) {
+export function initSections({ approval, onNotify, api = null, getUser = () => null, initialData = DEFAULT_DATA }) {
   const state = {
     polls: structuredClone(initialData.polls),
     jamSongs: structuredClone(initialData.jamSongs),
@@ -54,12 +54,18 @@ export function initSections({ approval, onNotify, initialData = DEFAULT_DATA })
     gearFilter: "All",
     selectedVote: {},
     seed: "groove-2027-01-23",
+    serverLineup: null,
+    belirleyiciSlots: "2027-01-09, 2027-01-23, 2027-02-06",
+    belirleyiciRestDays: 14,
+    belirleyiciDraft: [],
+    lastDraftBatchId: null,
   };
 
   const pollsEl = document.getElementById("polls");
   const jamEl = document.getElementById("jam");
   const equipmentEl = document.getElementById("equipment");
   const forumEl = document.getElementById("forum");
+  const portalEl = document.getElementById("portal");
 
   function renderPolls() {
     if (!pollsEl) return;
@@ -117,6 +123,20 @@ export function initSections({ approval, onNotify, initialData = DEFAULT_DATA })
   function renderJam() {
     if (!jamEl) return;
     const pickedSong = seededPick(state.jamSongs, state.seed);
+    const lineupHtml = Array.isArray(state.serverLineup)
+      ? `<div class="agenda" style="margin-bottom:0.75rem;">
+          ${state.serverLineup
+            .map(
+              (slot) => `
+                <div class="row" style="grid-template-columns: 110px 1fr;">
+                  <span class="eyebrow">${escapeHtml(slot.role)}</span>
+                  <strong>${escapeHtml(slot.displayName)}</strong>
+                </div>
+              `
+            )
+            .join("")}
+        </div>`
+      : "";
 
     jamEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:0.5rem;">
@@ -126,7 +146,9 @@ export function initSections({ approval, onNotify, initialData = DEFAULT_DATA })
       <div class="draft-bar" style="margin-bottom:0.75rem;">
         <input id="jamSeedInput" class="field" type="text" value="${escapeHtml(state.seed)}" aria-label="Jam picker seed" />
         <button id="pickJamBtn" class="btn" type="button">Preview Seeded Lineup</button>
+        <button id="serverPickJamBtn" class="btn btn--accent" type="button">Server Role Picker</button>
       </div>
+      ${lineupHtml}
       <div class="agenda">
         ${state.jamSongs
           .map(
@@ -148,8 +170,30 @@ export function initSections({ approval, onNotify, initialData = DEFAULT_DATA })
     jamEl.querySelector("#pickJamBtn")?.addEventListener("click", () => {
       const nextSeed = jamEl.querySelector("#jamSeedInput")?.value.trim() || "groove-jam";
       state.seed = nextSeed;
+      state.serverLineup = null;
       renderJam();
       onNotify(`Seeded lineup updated for "${nextSeed}".`);
+    });
+
+    jamEl.querySelector("#serverPickJamBtn")?.addEventListener("click", async () => {
+      const nextSeed = jamEl.querySelector("#jamSeedInput")?.value.trim() || "groove-jam";
+      state.seed = nextSeed;
+      if (!api?.isConfigured() || !api?.hasSession()) {
+        onNotify("Sign in + set groove-api-url to run server jam_hands picker.");
+        return;
+      }
+      const res = await api.pickJamLineup({
+        seed: nextSeed,
+        songId: pickedSong.id,
+        rolesNeeded: pickedSong.rolesNeeded,
+      });
+      if (!res.ok) {
+        onNotify(res.error || "Jam picker failed.");
+        return;
+      }
+      state.serverLineup = res.lineup || [];
+      renderJam();
+      onNotify(`Server lineup picked for ${pickedSong.title}.`);
     });
 
     jamEl.querySelectorAll("[data-hand-song]").forEach((btn) => {
@@ -253,11 +297,118 @@ export function initSections({ approval, onNotify, initialData = DEFAULT_DATA })
     `;
   }
 
+  function renderBelirleyiciDrawer() {
+    if (!portalEl) return;
+    let adminBox = portalEl.querySelector("#belirleyiciBox");
+    if (!adminBox) {
+      adminBox = document.createElement("div");
+      adminBox.id = "belirleyiciBox";
+      adminBox.style.marginTop = "1rem";
+      adminBox.style.paddingTop = "0.9rem";
+      adminBox.style.borderTop = "1px solid var(--border)";
+      portalEl.appendChild(adminBox);
+    }
+
+    const user = getUser();
+    const isAdmin = user?.globalRole === "community_admin";
+
+    const draftRows = state.belirleyiciDraft.length
+      ? `<div class="agenda" style="margin-top:0.65rem;">
+          ${state.belirleyiciDraft
+            .map((a) => {
+              const bandLabel = a.assignedBand ? `${a.assignedBand.name} (${a.assignedBand.daysSince}d)` : "Unassigned";
+              const warn = a.warnings?.length ? ` · ${a.warnings.join("; ")}` : "";
+              return `
+                <div class="row" style="grid-template-columns: 115px 1fr auto;">
+                  <span class="eyebrow">${escapeHtml(a.date)}</span>
+                  <strong>${escapeHtml(bandLabel)}</strong>
+                  <span class="eyebrow">${escapeHtml(warn || "OK")}</span>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+    adminBox.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:baseline; gap:0.5rem;">
+        <div class="eyebrow">Performans Belirleyici (community_admin)</div>
+        <span class="eyebrow">${isAdmin ? "Authorized" : "Preview / Sign in as admin"}</span>
+      </div>
+      <div class="draft-bar">
+        <input id="slotsInput" class="field" type="text" value="${escapeHtml(state.belirleyiciSlots)}" placeholder="YYYY-MM-DD, YYYY-MM-DD" />
+        <input id="restDaysInput" class="field" style="max-width:110px;" type="number" min="1" value="${Number(state.belirleyiciRestDays) || 14}" aria-label="Rest days" />
+        <button id="previewBelirleyiciBtn" class="btn" type="button">Draft Schedule</button>
+        <button id="commitBelirleyiciBtn" class="btn btn--accent" type="button">Save Draft to Sheet</button>
+      </div>
+      ${draftRows}
+    `;
+
+    const parseSlots = () =>
+      (adminBox.querySelector("#slotsInput")?.value || "")
+        .split(",")
+        .map((s, idx) => ({ id: `slot-${idx + 1}`, date: s.trim() }))
+        .filter((s) => s.date);
+
+    adminBox.querySelector("#previewBelirleyiciBtn")?.addEventListener("click", async () => {
+      const slots = parseSlots();
+      const restDays = Number(adminBox.querySelector("#restDaysInput")?.value || 14);
+      state.belirleyiciSlots = slots.map((s) => s.date).join(", ");
+      state.belirleyiciRestDays = restDays;
+
+      if (!api?.isConfigured() || !api?.hasSession()) {
+        state.belirleyiciDraft = slots.map((s, i) => ({
+          slotId: s.id,
+          date: s.date,
+          assignedBand: { name: ["Kıyı Trio", "Modül 8", "Dub Factory"][i % 3], daysSince: 21 },
+          warnings: [],
+        }));
+        renderBelirleyiciDrawer();
+        onNotify("Local preview generated (sign in as community_admin for live Sheet check).");
+        return;
+      }
+
+      const res = await api.runBelirleyici({ slots, restDays, commitDraft: false });
+      if (!res.ok) {
+        onNotify(res.error || "Belirleyici preview failed.");
+        return;
+      }
+      state.belirleyiciDraft = res.assignments || [];
+      renderBelirleyiciDrawer();
+      onNotify("Draft schedule computed.");
+    });
+
+    adminBox.querySelector("#commitBelirleyiciBtn")?.addEventListener("click", () => {
+      const slots = parseSlots();
+      const restDays = Number(adminBox.querySelector("#restDaysInput")?.value || 14);
+      approval.requestApproval({
+        kind: "save",
+        summary: `Commit ${slots.length} Belirleyici draft rows to performances sheet (rest ${restDays}d)?`,
+        onApproved: async () => {
+          if (!api?.isConfigured() || !api?.hasSession()) {
+            onNotify("Local only: configure groove-api-url and admin OTP to write performances.");
+            return;
+          }
+          const res = await api.runBelirleyici({ slots, restDays, commitDraft: true });
+          if (!res.ok) {
+            onNotify(res.error || "Commit failed.");
+            return;
+          }
+          state.lastDraftBatchId = res.draftId || null;
+          state.belirleyiciDraft = res.assignments || [];
+          renderBelirleyiciDrawer();
+          onNotify(`Committed draft ${res.draftId || "ok"}.`);
+        },
+      });
+    });
+  }
+
   function renderAll() {
     renderPolls();
     renderJam();
     renderEquipment();
     renderForum();
+    renderBelirleyiciDrawer();
   }
 
   renderAll();
